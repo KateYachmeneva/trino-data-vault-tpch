@@ -1,9 +1,4 @@
--- Ячменева Екатерина. Итоговое домашнее задание. Слой DDS Data Vault в Trino.
--- Выполните файл целиком в одном подключении Trino. Нужны каталоги tpch и postgresql.
--- Режим задаётся в единственной строке EXECUTE load_orders USING ниже.
--- CAST(NULL AS date) загружает весь период. Для загрузки одного дня
--- замените CAST(NULL AS date) в строке EXECUTE на DATE '1995-03-15'.
--- Каждый запуск обновляет staging и добавляет в DDS новые ключи и версии.
+-- Создать схему DDS и таблицы хабов, линков и сателлитов.
 
 CREATE SCHEMA IF NOT EXISTS postgresql.dds;
 
@@ -226,7 +221,7 @@ CREATE TABLE IF NOT EXISTS postgresql.dds.sat_lineitem (
     comment       varchar(44)
 );
 
--- ============ STAGING ============
+-- Блок 2. Загрузить шесть таблиц целиком и подготовить выборку заказов.
 
 CREATE SCHEMA IF NOT EXISTS postgresql.stg;
 
@@ -273,7 +268,13 @@ FROM tpch.tiny.orders o
 CROSS JOIN params p
 WHERE p.load_day IS NULL OR o.orderdate = p.load_day;
 
+-- Блок 2А. Полный staging заказов за весь период.
 EXECUTE load_orders USING CAST(NULL AS date);
+
+-- Блок 2Б. Дневной staging заказов по orderdate.
+-- EXECUTE load_orders USING DATE '1995-03-15';
+
+-- Блок 3. Загрузить позиции всех выбранных заказов по orderkey.
 DEALLOCATE PREPARE load_orders;
 
 -- Берём все позиции отобранных заказов, независимо от даты отгрузки.
@@ -283,7 +284,7 @@ SELECT l.*
 FROM tpch.tiny.lineitem l
 JOIN postgresql.stg.orders o ON o.orderkey = l.orderkey;
 
--- ============ ЗАГРУЗКА DDS ============
+-- Блок 4. Загрузить хабы, линки и версии сателлитов из staging.
 
 -- Хеш-ключ: to_hex(md5(to_utf8(текст)))
 --   CAST(... AS varchar) - число в текст
@@ -838,7 +839,7 @@ LEFT JOIN latest ON latest.hk_lineitem = src.hk_lineitem
 WHERE latest.hk_lineitem IS NULL
    OR latest.hashdiff <> src.hashdiff;
 
--- ============ ПРОВЕРКИ ============
+-- Блок 5. Проверить ссылки, уникальность ключей и наличие версий.
 
 -- Запуск после 03_full_load.sql. Во всех трёх результатах ожидаются нули.
 
